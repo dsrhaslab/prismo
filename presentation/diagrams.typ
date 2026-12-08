@@ -45,6 +45,136 @@
 }
 
 // ---------------------------------------------------------------------------
+// Motivação
+// ---------------------------------------------------------------------------
+
+// Passo 1: em produção, as aplicações escrevem no sistema de armazenamento. Passo 2: em
+// teste, um benchmark toma o lugar das aplicações, sobre o mesmo sistema. Passo 3: as duas
+// perguntas, se a carga se parece com a real e se o valor medido corresponde ao real.
+#let motivation(s) = {
+  set text(size: 14pt)
+  set par(leading: 0.4em)
+  cetz.canvas(length: 1cm, {
+    import cetz.draw: *
+    set-style(stroke: 1pt)
+    rect((0, -0.5), (25.6, 7.1), stroke: none)
+
+    let (prod, test, mid) = (5.6, 1.0, 3.3)
+    let (src, sys, out) = (3.4, 12.8, 22.2)
+    let (bw, bh, sw) = (6.6, 2.0, 7.2)
+
+    // sistema de armazenamento, o mesmo nas duas situações
+    node("sys", (sys, mid), sw, 7.4, none, fill: luma(245))
+    content((sys, 6.65), anchor: "north", strong[Sistema de armazenamento])
+    for (i, body) in ([deduplicação], [compressão], [interface de E/S]).enumerate() {
+      node(none, (sys, 5.05 - i * 1.05), 5.0, 0.8, body, fill: white, stroke: 0.8pt + luma(110), radius: 0.1)
+    }
+    line((sys, 2.55), (sys, 1.05), mark: arrow, stroke: 0.8pt + luma(90))
+    node(none, (sys, 0.55), 5.0, 0.8, [dispositivo NVMe], fill: palette.system-fill, stroke: 0.8pt + luma(110), radius: 0.1)
+
+    let row(y, source, result) = {
+      node(none, (src, y), bw, bh, source, fill: palette.unique-fill, stroke: 1pt + palette.unique-stroke)
+      line((src + bw / 2, y), (sys - sw / 2, y), mark: arrow)
+      line((sys + sw / 2, y), (out - bw / 2, y), mark: arrow)
+      node(none, (out, y), bw, bh, result, fill: palette.dup-fill, stroke: 1pt + palette.dup-stroke)
+    }
+
+    row(prod, [*Aplicações em produção* \ #small[IA, análise de dados, serviços]], [*Desempenho real* \ #small[débito, latência, espaço]])
+    if s >= 2 {
+      row(test, [*_Benchmark_ em teste* \ #small[uma carga que as imita]], [*Desempenho medido* \ #small[decide a configuração]])
+    }
+    if s >= 3 {
+      content((src, mid), text(size: 24pt, weight: "bold", fill: palette.mark)[≈ ?])
+      content((out, mid), text(size: 24pt, weight: "bold", fill: palette.mark)[\= ?])
+    }
+  })
+}
+
+// Bloco de uma sequência escrita: verde se for a primeira ocorrência, azul se for cópia.
+#let seq-cell(letter, dup, size: 0.62cm) = box(
+  width: size,
+  height: size,
+  radius: 2pt,
+  fill: if dup { palette.dup-fill } else { palette.unique-fill },
+  stroke: 0.8pt + if dup { palette.dup-stroke } else { palette.unique-stroke },
+  align(center + horizon, text(size: 12pt, weight: "bold", letter)),
+)
+
+#let seq-row(letters) = {
+  let cells = ()
+  for (i, l) in letters.enumerate() {
+    cells.push(seq-cell(l, letters.slice(0, i).contains(l)))
+  }
+  stack(dir: ltr, spacing: 0.09cm, ..cells)
+}
+
+// Bloco comprimido: contorno tracejado do tamanho original e parte que resta gravar.
+#let squeezed(kept, size: 0.62cm) = box(
+  width: size,
+  height: size,
+  stroke: (paint: luma(120), dash: "dashed", thickness: 0.7pt),
+  place(left, box(width: kept * 1%, height: 100%, fill: palette.unique-fill, stroke: 0.8pt + palette.unique-stroke)),
+)
+
+// Sequências de blocos, cada uma com uma legenda por cima.
+#let captioned-rows(..rows) = stack(
+  spacing: 0.22cm,
+  ..rows.pos().map(((caption, body)) => stack(spacing: 0.12cm, text(size: 11.5pt, fill: luma(70), caption), body)),
+)
+
+// Lacuna 1: o benchmark repete sempre o mesmo bloco, em produção as cópias variam.
+#let content-gap() = captioned-rows(
+  ([_Benchmark_: sempre o bloco A], seq-row(("A", "B", "A", "A", "C", "A", "A", "D"))),
+  ([Produção: cópias de vários blocos], seq-row(("A", "B", "C", "A", "D", "B", "E", "C"))),
+)
+
+// Resposta 1: cópias de vários blocos, e cada bloco com a sua compressibilidade.
+#let content-answer() = captioned-rows(
+  ([Duplicados de vários blocos], seq-row(("A", "B", "C", "A", "D", "B", "E", "C"))),
+  ([Compressibilidade própria], stack(dir: ltr, spacing: 0.09cm, ..(100, 45, 70, 25, 100, 60, 35, 85).map(squeezed))),
+)
+
+// Suporte das ferramentas (colunas) às quatro interfaces (linhas). Cada coluna é uma cadeia
+// com um carácter por interface: "y" sim, "p" parcial, "n" não.
+#let support-matrix(..tools, widths: auto) = {
+  let names = tools.pos().map(t => t.at(0))
+  let values = tools.pos().map(t => t.at(1).clusters())
+  let cell(v) = box(
+    width: 100%,
+    height: 0.4cm,
+    radius: 3pt,
+    fill: if v == "y" { palette.yes } else if v == "p" { palette.partial } else { palette.no },
+    align(center + horizon, text(size: 10.5pt, weight: "bold", if v == "y" [✓] else if v == "p" [_plugin_] else [✗])),
+  )
+  grid(
+    columns: (auto,) + if widths == auto { (1fr,) * names.len() } else { widths },
+    column-gutter: 0.1cm,
+    row-gutter: 0.07cm,
+    align: (right + horizon, center + horizon),
+    [], ..names.map(t => text(size: 10pt, t)),
+    ..([POSIX], [libaio], [io_uring], [SPDK]).enumerate().map(((i, name)) => (
+      text(size: 11pt, name),
+      ..values.map(v => cell(v.at(i))),
+    )).flatten(),
+  )
+}
+
+// Fração do volume de uma carga da campanha (752.91 GiB) que cada trace cobre; com
+// `extended`, a extensão sintética completa o resto.
+#let trace-coverage(..rows, extended: false) = grid(
+  columns: (auto, 1fr, auto),
+  column-gutter: 0.2cm,
+  row-gutter: 0.22cm,
+  align: (right + horizon, left + horizon, left + horizon),
+  ..rows.pos().map(((name, share)) => (
+    text(size: 12pt, name),
+    box(width: 100%, height: 0.42cm, fill: if extended { palette.callout } else { white }, stroke: 0.8pt + luma(140), radius: 2pt,
+      place(left, box(width: share * 1%, height: 100%, fill: luma(130), radius: (left: 2pt)))),
+    text(size: 11pt, if extended [100%] else [#share%]),
+  )).flatten(),
+)
+
+// ---------------------------------------------------------------------------
 // Deduplicação e compressão
 // ---------------------------------------------------------------------------
 
