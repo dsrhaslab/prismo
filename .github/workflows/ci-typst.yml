@@ -32,12 +32,6 @@ jobs:
       - name: Compile dissertation
         run: typst compile --ignore-system-fonts --font-path report/fonts report/main.typ dissertation.pdf
 
-      - name: Upload PDF
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: dissertation
-          path: dissertation.pdf
-
       # The presentation reads the dissertation data and logos from report/, so the project
       # root is the repository root; the Inter fonts live in presentation/fonts
       - name: Compile presentation
@@ -45,6 +39,12 @@ jobs:
 
       - name: Compile presentation with speaker notes
         run: typst compile --root . --ignore-system-fonts --font-path presentation/fonts --input notes=right presentation/main.typ presentation-notes.pdf
+
+      - name: Upload dissertation
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dissertation
+          path: dissertation.pdf
 
       - name: Upload presentation
         uses: actions/upload-artifact@v7.0.2
