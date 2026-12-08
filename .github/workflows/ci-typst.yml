@@ -5,11 +5,13 @@ on:
     branches: [main, master]
     paths:
       - "report/**"
+      - "presentation/**"
       - ".github/workflows/ci-typst.yml"
   pull_request:
     branches: [main, master]
     paths:
       - "report/**"
+      - "presentation/**"
       - ".github/workflows/ci-typst.yml"
   workflow_dispatch:
 
@@ -35,3 +37,19 @@ jobs:
         with:
           name: dissertation
           path: dissertation.pdf
+
+      # The presentation reads the dissertation data and logos from report/, so the project
+      # root is the repository root; the Inter fonts live in presentation/fonts
+      - name: Compile presentation
+        run: typst compile --root . --ignore-system-fonts --font-path presentation/fonts presentation/main.typ presentation.pdf
+
+      - name: Compile presentation with speaker notes
+        run: typst compile --root . --ignore-system-fonts --font-path presentation/fonts --input notes=right presentation/main.typ presentation-notes.pdf
+
+      - name: Upload presentation
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: presentation
+          path: |
+            presentation.pdf
+            presentation-notes.pdf
