@@ -13,7 +13,9 @@ env:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-26.04 ships uutils coreutils, whose `install -D` breaks
+    # the liburing vcpkg port (paths containing `..`).
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
@@ -31,7 +33,7 @@ jobs:
           path: |
             ${{ env.VCPKG_ROOT }}
             /opt/vcpkg_installed
-          key: vcpkg-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-ubuntu-24.04-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
 
       - name: Setup vcpkg
         if: steps.cache-vcpkg.outputs.cache-hit != 'true'
@@ -45,7 +47,7 @@ jobs:
         uses: actions/cache@v5.0.5
         with:
           path: ${{ env.SPDK_ROOT }}
-          key: spdk-v26.05
+          key: spdk-ubuntu-24.04-v26.05
 
       - name: Setup SPDK
         if: steps.cache-spdk.outputs.cache-hit != 'true'
