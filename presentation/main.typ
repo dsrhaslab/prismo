@@ -11,7 +11,7 @@
 
 #import "theme.typ": *
 #import "charts.typ": bars, bar-x, mark, mark-bar, mark-group, component-bars, trace-lines, cpu-stack, reference
-#import "diagrams.typ": dedup-intro, architecture, distribution-bar, io-path, io-legend, extension-strip, extension-mini, why-offset, why-hash, why-sequence
+#import "diagrams.typ": motivation, content-gap, content-answer, support-matrix, trace-coverage, dedup-intro, architecture, distribution-bar, io-path, io-legend, extension-strip, extension-mini, why-offset, why-hash, why-sequence
 
 // Data da defesa: substituir pela data definitiva.
 #let defense = datetime.today()
@@ -42,16 +42,16 @@
 // painéis tenham a mesma estrutura e os títulos fiquem centrados sobre cada gráfico.
 #let shared-ylabel(body) = rotate(-90deg, reflow: true, text(size: 12pt, body))
 
-// Cartão com um número grande, um título e uma linha de detalhe.
-// Cartão numerado, usado nas lacunas do "Problema" e nas respostas dos "Objetivos", que
-// partilham a numeração: número e título na mesma linha, com o texto por baixo.
-#let numbered(n, title, detail, height: 5.4cm) = block(
+// Cartão numerado das lacunas do "Problema" e das respostas dos "Objetivos", que partilham
+// a numeração: número e título, uma miniatura num painel branco, o mecanismo por baixo e,
+// no fundo, o efeito (a vermelho nas lacunas, a verde nas respostas).
+#let numbered(n, title, visual, detail, effect, good: false, height: 8cm) = block(
   width: 100%,
   height: height,
   fill: palette.soft,
   stroke: 1pt + palette.rule,
   radius: 6pt,
-  inset: 14pt,
+  inset: 12pt,
   {
     grid(
       columns: (auto, 1fr),
@@ -60,8 +60,12 @@
       text(size: 36pt, weight: "bold", fill: palette.accent, n),
       text(size: 21pt, weight: "bold", title),
     )
+    v(0.15cm)
+    block(width: 100%, height: 2.75cm, fill: white, radius: 4pt, inset: (x: 8pt, y: 5pt), align(center + horizon, visual))
     v(0.3cm)
-    text(size: 18pt, detail)
+    text(size: 15.5pt, detail)
+    v(1fr)
+    text(size: 16pt, weight: "bold", fill: if good { rgb("#2e7d32") } else { palette.mark })[#sym.arrow.r #effect]
   },
 )
 
@@ -109,6 +113,28 @@
 // ===========================================================================
 
 #section[Introdução]
+
+#slide(title: [Motivação], steps: 3)[
+  #text(size: 20pt)[O armazenamento pesa cada vez mais no desempenho das aplicações]
+  #v(0.5cm)
+  #align(center, with-step(motivation))
+  #v(0.45cm)
+  #uncover(3, banner(size: 18pt)[A avaliação só é fiel se a carga se aproximar da de produção])
+][
+  #cue(1)[
+    - As aplicações intensivas em E/S, como a IA e a análise de dados, movimentam volumes enormes, e o armazenamento passou a ser determinante no desempenho.
+    - Para ganhar espaço e desempenho, sistemas como o ZFS e o Btrfs deduplicam e comprimem os dados, e as novas interfaces de E/S encurtam o caminho até ao disco.
+  ]
+  #cue(2)[
+    - Antes de adotar ou configurar um sistema destes, mede-se com um _benchmark_: uma carga controlada e reprodutível que toma o lugar das aplicações, sobre o mesmo sistema.
+    - É com esses valores que se decide a arquitetura, a interface e a configuração a usar em produção.
+  ]
+  #cue(3)[
+    - A pergunta central: a carga imita a de produção? E o valor medido corresponde ao real?
+    - Com tantas otimizações que dependem dos dados, a resposta depende sobretudo do realismo da carga.
+    - Transição: primeiro, o que estes sistemas fazem aos dados.
+  ]
+]
 
 #slide(title: [Deduplicação e Compressão], steps: 3)[
   Sistemas como o ZFS e o Btrfs reduzem os dados antes de os gravar
@@ -186,29 +212,38 @@
 
 #slide(title: [Problema], steps: 4)[
   #text(size: 21pt)[O desempenho depende dos dados #sym.arrow.r avaliar exige *cargas realistas*]
-  #v(0.5cm)
-  #text(size: 19pt)[Lacunas dos _benchmarks_ mais usados:]
-  #v(0.2cm)
+  #v(0.15cm)
+  #text(size: 17pt, fill: luma(80))[Onde falham os _benchmarks_ mais usados:]
+  #v(0.3cm)
   #grid(
     columns: (1fr, 1fr, 1fr),
-    column-gutter: 0.6cm,
-    numbered([1], [Conteúdo], [taxas globais, iguais para todos os blocos]),
-    uncover("2-", numbered([2], [Interfaces], [POSIX, libaio, io_uring e SPDK])),
-    uncover("3-", numbered([3], [_Traces_], [antigos e curtos])),
+    column-gutter: 0.45cm,
+    numbered([1], [Conteúdo], content-gap(), [duplicados do mesmo bloco, compressão uniforme], [resultados otimistas]),
+    uncover("2-", numbered([2], [Interfaces], support-matrix(
+      ([FIO], "yyyp"),
+      ([Vdbench], "ynnn"),
+      ([DEDISbench], "ynnn"),
+      widths: (1fr, 1.1fr, 1.45fr),
+    ), [nenhum corre a mesma carga nas quatro], [comparações injustas])),
+    uncover("3-", numbered([3], [_Traces_], [
+      #text(size: 11pt, fill: luma(80))[fração de uma carga da campanha]
+      #v(-0.1cm)
+      #trace-coverage(([cheetah], 11.5), ([homes], 1.0), ([webmail], 0.3))
+    ], [os do FIU (2010) são antigos e curtos], [regime transitório])),
   )
-  #v(0.7cm)
+  #v(0.45cm)
   #uncover(4, banner(size: 18pt)[Os valores medidos não refletem o regime de produção])
 ][
-  - O desempenho destes sistemas depende das propriedades dos dados submetidos. Uma avaliação rigorosa exige cargas cujo conteúdo e acessos se aproximem dos de produção.
-  - Os _benchmarks_ mais usados (FIO, Vdbench, DEDISbench) têm três lacunas.
+  - Avaliar com rigor exige cargas cujo conteúdo e acessos se aproximem dos de produção. Os _benchmarks_ mais usados (FIO, Vdbench, DEDISbench) falham em três pontos.
   #cue(1)[
-    Conteúdo: duplicados e compressibilidade descritos por uma taxa única. O FIO obtém duplicados repetindo sempre os mesmos blocos, o que cria uma localidade artificial que beneficia o sistema.
+    - O FIO obtém duplicados repetindo o mesmo bloco (A, na figura). Em produção, as cópias vêm de muitos blocos e a distâncias variadas.
+    - Daí uma localidade artificial: o original está sempre em _cache_ e no índice, e o sistema parece melhor do que é. A compressibilidade é uma taxa global, igual em todos os blocos.
   ]
   #cue(2)[
-    Interfaces: modelos muito diferentes, do síncrono às filas assíncronas e ao _polling_ em espaço de utilizador. É difícil correr a mesma carga de forma comparável sobre todas. No FIO, o SPDK só existe através de um _plugin_ difícil de usar.
+    O Vdbench e o DEDISbench só usam POSIX síncrono; o FIO cobre libaio e io_uring, mas o SPDK só por um _plugin_ difícil de usar. Sem a mesma carga em todas, não há comparação justa, e o SPDK, essencial com acesso direto ao NVMe, fica por avaliar.
   ]
   #cue(3)[
-    _Traces_: os do FIU são praticamente os únicos públicos com assinaturas de conteúdo. São antigos (hardware obsoleto) e curtos: o maior, o cheetah (86.6 GiB), cobre 11.5% de uma carga da campanha (752.91 GiB). Não levam um disco moderno ao regime estacionário.
+    Os do FIU (Koller e Rangaswami, 2010) são quase os únicos públicos com assinaturas de conteúdo, e vêm de _hardware_ obsoleto. O maior, o cheetah (86.6 GiB), cobre 11.5% de uma carga da campanha (752.91 GiB); os outros ficam abaixo de 1.1%. O disco nunca chega ao regime estacionário.
   ]
   #cue(4)[Consequência: os valores medidos não correspondem ao regime em que o sistema opera em produção.]
 ]
@@ -250,17 +285,21 @@
     width: 100%,
     inset: (left: 14pt, y: 6pt),
     stroke: (left: 4pt + palette.accent),
-    text(size: 21pt)[Avaliar com *realismo* o conteúdo e os acessos, sobre as interfaces de E/S emergentes],
+    text(size: 20pt)[Avaliar com *realismo* o conteúdo, os acessos e as interfaces de E/S],
   )
-  #v(0.8cm)
-  #text(size: 18pt)[*Prismo*, um _benchmark_ orientado ao bloco, com uma resposta a cada lacuna:]
   #v(0.35cm)
+  #text(size: 17pt, fill: luma(80))[*Prismo*, um _benchmark_ orientado ao bloco, com uma resposta a cada lacuna:]
+  #v(0.3cm)
   #grid(
     columns: (1fr, 1fr, 1fr),
-    column-gutter: 0.5cm,
-    numbered([1], [Conteúdo], [distribuições de duplicados e compressibilidade]),
-    uncover("2-", numbered([2], [Interfaces], [a mesma carga sobre POSIX, libaio, io_uring e SPDK])),
-    uncover("3-", numbered([3], [_Traces_], [reproduzidos, combinados e estendidos])),
+    column-gutter: 0.45cm,
+    numbered([1], [Conteúdo], content-answer(), [distribuições de duplicados e de compressibilidade], [conteúdo realista], good: true),
+    uncover("2-", numbered([2], [Interfaces], box(width: 4.2cm, support-matrix(([Prismo], "yyyy"))), [a mesma carga sobre as quatro interfaces], [comparações justas], good: true)),
+    uncover("3-", numbered([3], [_Traces_], [
+      #text(size: 11pt, fill: luma(80))[reprodução #box(width: 0.35cm, height: 0.3cm, fill: luma(130)) e extensão #box(width: 0.35cm, height: 0.3cm, fill: palette.callout)]
+      #v(-0.1cm)
+      #trace-coverage(([cheetah], 11.5), ([homes], 1.0), ([webmail], 0.3), extended: true)
+    ], [reproduzidos, combinados e estendidos], [regime estacionário], good: true)),
   )
 ][
   - Objetivo: tornar as ferramentas de avaliação mais realistas quanto ao conteúdo e aos padrões de acesso, suportando as interfaces de E/S emergentes.
