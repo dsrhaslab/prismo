@@ -81,7 +81,7 @@
 
     row(prod, [*Aplicações em produção* \ #small[IA, análise de dados, serviços]], [*Desempenho real* \ #small[débito, latência, espaço]])
     if s >= 2 {
-      row(test, [*_Benchmark_ em teste* \ #small[uma carga que as imita]], [*Desempenho medido* \ #small[decide a configuração]])
+      row(test, [*_Benchmark_ em teste* \ #small[carga sintética]], [*Desempenho medido* \ #small[débito, latência, espaço]])
     }
     if s >= 3 {
       content((src, mid), text(size: 24pt, weight: "bold", fill: palette.mark)[≈ ?])

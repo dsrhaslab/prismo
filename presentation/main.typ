@@ -11,7 +11,7 @@
 
 #import "theme.typ": *
 #import "charts.typ": bars, bar-x, mark, mark-bar, mark-group, component-bars, trace-lines, cpu-stack, reference
-#import "diagrams.typ": motivation, content-gap, content-answer, support-matrix, trace-coverage, dedup-intro, architecture, distribution-bar, io-path, io-legend, extension-strip, extension-mini, why-offset, why-hash, why-sequence
+#import "diagrams.typ": motivation, content-gap, content-answer, support-matrix, trace-coverage, dedup-intro, architecture, distribution-bar, extension-strip, extension-mini, why-offset, why-hash, why-sequence
 
 // Data da defesa: substituir pela data definitiva.
 #let defense = datetime.today()
@@ -86,7 +86,7 @@
   #set par(leading: 0.7em)
   Diogo Alexandre Correia Marques \
   *Orientador:* João Tiago Medeiros Paulo \
-  *Coorientador:* Rui Pedro Esteves Vasques Correia de Oliveira \
+  *Supervisor:* Rui Pedro Esteves Vasques Correia de Oliveira \
   #text(size: 14pt, full-date)
 
   #v(0.75cm)
@@ -103,7 +103,7 @@
   ))
 ][
   - Cumprimentar o júri e agradecer a presença.
-  - Dissertação orientada pelo Prof. João Paulo e coorientada pelo Rui Oliveira, no INESC TEC.
+  - Dissertação orientada pelo Prof. João Paulo, com a supervisão do Rui Oliveira, no INESC TEC.
   - Em uma frase: como avaliar com realismo sistemas de armazenamento que deduplicam e comprimem os dados, e a ferramenta desenvolvida para isso, o *Prismo*.
   - Estrutura: introdução e problema, o Prismo, avaliação experimental, conclusões.
 ]
@@ -163,57 +163,14 @@
   #cue(3)[
     - Compressão: aplicada aos blocos únicos. A redução depende da redundância interna (entropia): A reduz 50%, B é incompressível.
     - O preço: CPU e memória para o índice, as _caches_ e os algoritmos.
-    - Transição: o ganho destas técnicas depende dos dados. Além do conteúdo, mudou também o caminho que os pedidos percorrem até ao disco.
+    - Transição: o ganho destas técnicas depende dos dados, e é aí que os _benchmarks_ atuais falham.
   ]
-]
-
-#slide(title: [Interfaces de E/S])[
-  #grid(
-    columns: (1fr, 1fr, 1fr, 1fr),
-    column-gutter: 0.5cm,
-    ..(
-      ("POSIX", "posix", [síncrona \ um pedido de cada vez]),
-      ("libaio", "aio", [assíncrona, em lotes \ só com `O_DIRECT`]),
-      ("io_uring", "uring", [assíncrona \ anéis partilhados]),
-      ("SPDK", "spdk", [espaço de utilizador \ sem _kernel_]),
-    ).map(((name, kind, detail)) => card(name)[
-      #align(center, io-path(kind))
-      #v(0.1cm)
-      #show raw: set text(size: 12pt)
-      #align(center, text(size: 13pt, fill: luma(60), detail))
-    ]),
-  )
-  #v(0.3cm)
-  #align(center, io-legend())
-  #v(0.3cm)
-  #box(
-    width: 100%,
-    height: 0.8cm,
-    radius: 6pt,
-    fill: gradient.linear(luma(235), palette.callout),
-    grid(
-      columns: (1fr, 1fr),
-      rows: 0.8cm,
-      align: (left + horizon, right + horizon),
-      pad(left: 12pt, text(size: 15pt)[mais simples e portável]),
-      pad(right: 12pt, text(size: 15pt)[mais rápida e exigente #sym.arrow.r]),
-    ),
-  )
-][
-  - Além do conteúdo, mudou também o caminho que os pedidos percorrem até ao disco. Para fugir aos custos da pilha de E/S do _kernel_ (mudanças de contexto, interrupções, cópias), surgiram várias interfaces.
-  - Como ler o diagrama: a linha vermelha é a fronteira entre o espaço de utilizador e o _kernel_. A seta contínua é o pedido e a tracejada a conclusão. O POSIX e o libaio atravessam a fronteira com chamadas ao sistema; o io_uring partilha com o _kernel_ os anéis SQ e CQ; o SPDK nunca a atravessa. As conclusões chegam por interrupção, exceto no SPDK, que faz _polling_.
-  - POSIX: síncrona, por `pread` e `pwrite`. Um único pedido em curso de cada vez; portável, mas penaliza cargas intensivas.
-  - libaio: assíncrona e só com `O_DIRECT`. Submete pedidos em lote (`io_submit`) e recolhe as conclusões (`io_getevents`), mas continua a atravessar a pilha do _kernel_.
-  - io_uring: dois anéis partilhados com o _kernel_, de submissão (SQ) e de conclusão (CQ), sem uma chamada ao sistema por pedido. Com `SQPOLL`, uma _thread_ do _kernel_ consulta a fila.
-  - SPDK: contorna o _kernel_ e acede ao controlador NVMe a partir do espaço de utilizador, com _polling_ ativo por _reactors_ fixados em núcleos. A latência mínima custa núcleos de CPU.
-  - Cada uma troca simplicidade e portabilidade por desempenho e controlo, e os _benchmarks_ tendem a ser otimizados para uma delas.
-  - Transição: o conteúdo e a interface condicionam ambos o desempenho, e é aqui que os _benchmarks_ atuais falham.
 ]
 
 #slide(title: [Problema], steps: 4)[
   #text(size: 21pt)[O desempenho depende dos dados #sym.arrow.r avaliar exige *cargas realistas*]
   #v(0.15cm)
-  #text(size: 17pt, fill: luma(80))[Onde falham os _benchmarks_ mais usados:]
+  #text(size: 17pt, fill: luma(80))[Onde falham os _benchmarks_ mais usados (FIO, Vdbench, DEDISbench):]
   #v(0.3cm)
   #grid(
     columns: (1fr, 1fr, 1fr),
@@ -224,63 +181,32 @@
       ([Vdbench], "ynnn"),
       ([DEDISbench], "ynnn"),
       widths: (1fr, 1.1fr, 1.45fr),
-    ), [nenhum corre a mesma carga nas quatro], [comparações injustas])),
+    ), [têm surgido várias, e nenhum as cobre todas], [comparações injustas])),
     uncover("3-", numbered([3], [_Traces_], [
       #text(size: 11pt, fill: luma(80))[fração de uma carga da campanha]
       #v(-0.1cm)
       #trace-coverage(([cheetah], 11.5), ([homes], 1.0), ([webmail], 0.3))
-    ], [os do FIU (2010) são antigos e curtos], [regime transitório])),
+    ], [os mais usados (FIU) são antigos e pequenos], [regime transitório])),
   )
   #v(0.45cm)
   #uncover(4, banner(size: 18pt)[Os valores medidos não refletem o regime de produção])
 ][
-  - Avaliar com rigor exige cargas cujo conteúdo e acessos se aproximem dos de produção. Os _benchmarks_ mais usados (FIO, Vdbench, DEDISbench) falham em três pontos.
+  - Avaliar com rigor exige cargas cujo conteúdo e acessos se aproximem dos de produção. Os _benchmarks_ mais usados falham em três pontos, e cada um cobre apenas parte do problema.
   #cue(1)[
-    - O FIO obtém duplicados repetindo o mesmo bloco (A, na figura). Em produção, as cópias vêm de muitos blocos e a distâncias variadas.
-    - Daí uma localidade artificial: o original está sempre em _cache_ e no índice, e o sistema parece melhor do que é. A compressibilidade é uma taxa global, igual em todos os blocos.
+    - O FIO repete X vezes o mesmo bloco (A, na figura); em produção, as cópias vêm de muitos blocos e a distâncias variadas. O original está sempre em _cache_ e no índice, e o sistema parece melhor do que é.
+    - FIO e Vdbench: taxas globais, todos os blocos comprimem por igual. DEDISbench: distribuição em números absolutos; o DEDISbench++ junta a compressibilidade, só em múltiplos de 10%.
   ]
   #cue(2)[
-    O Vdbench e o DEDISbench só usam POSIX síncrono; o FIO cobre libaio e io_uring, mas o SPDK só por um _plugin_ difícil de usar. Sem a mesma carga em todas, não há comparação justa, e o SPDK, essencial com acesso direto ao NVMe, fica por avaliar.
+    - Para fugir aos custos do _kernel_ (mudanças de contexto, interrupções, cópias) têm surgido várias interfaces: POSIX síncrona, libaio e io_uring assíncronas, SPDK em espaço de utilizador, cada vez mais rápidas e exigentes.
+    - Vdbench e DEDISbench: só POSIX. FIO: libaio e io_uring, mas o SPDK por um _plugin_. Sem a mesma carga em todas não há comparação justa.
   ]
   #cue(3)[
-    Os do FIU (Koller e Rangaswami, 2010) são quase os únicos públicos com assinaturas de conteúdo, e vêm de _hardware_ obsoleto. O maior, o cheetah (86.6 GiB), cobre 11.5% de uma carga da campanha (752.91 GiB); os outros ficam abaixo de 1.1%. O disco nunca chega ao regime estacionário.
+    Os do FIU (2010) são quase os únicos públicos com assinaturas de conteúdo. O maior, o cheetah (86.6 GiB), cobre 11.5% de uma carga da campanha (752.91 GiB); o disco não chega ao regime estacionário. Nenhuma ferramenta combina um _trace_ com geração sintética nem o estende.
   ]
   #cue(4)[Consequência: os valores medidos não correspondem ao regime em que o sistema opera em produção.]
 ]
 
-#slide(title: [Porque as Soluções Existentes Não Chegam], steps: 2)[
-  #set text(size: 14.5pt)
-  #align(center, table(
-    columns: (8.8cm, 3.6cm, 4.4cm, 3.6cm, 3.6cm),
-    inset: (x: 8pt, y: 5pt),
-    align: horizon + left,
-    table.header(
-      [], [*DEDISbench*], [*DEDISbench++*], [*FIO*], [*Vdbench*],
-    ),
-    table.cell(colspan: 5, fill: luma(235))[*Conteúdo*],
-    [Distribuição de duplicados], partial[Absoluta], yes, partial[Taxa global], partial[Rácio global],
-    [Compressibilidade por grupo de cópias], no, partial[Múltiplos de 10%], partial[Taxa global], partial[Rácio global],
-    table.cell(colspan: 5, fill: luma(235))[*Interfaces de E/S*],
-    [libaio e io_uring], no, no, yes, no,
-    [SPDK], no, no, partial[_Plugin_], no,
-    table.cell(colspan: 5, fill: luma(235))[*_Traces_*],
-    [Reprodução de acessos, operações e conteúdo], no, no, partial[Só acessos], no,
-    [Combinação com geração sintética], no, no, no, no,
-    [Extensão para lá da duração original], no, no, no, no,
-  ))
-  #v(0.4cm)
-  #uncover(2, banner[Cada ferramenta cobre apenas parte do problema])
-][
-  #cue(1)[
-    - *DEDISbench:* distribuição de duplicados em números absolutos (quantos blocos têm X cópias). A carga não pode ser estendida nem encurtada sem violar a distribuição. Ignora a compressão e só usa POSIX síncrono.
-    - *DEDISbench++:* acrescenta a compressibilidade por grupo de cópias, mas apenas em múltiplos de 10%, e exige conhecer à partida o número total de blocos.
-    - *FIO:* o mais completo nas interfaces. Conteúdo por taxas globais (`dedupe_percentage`, `buffer_compress_percentage`), SPDK através de um _plugin_, e só repete um padrão de acessos já descrito.
-    - *Vdbench:* `dedupratio` e `compratio` globais, apenas POSIX síncrono, e corre sobre a JVM.
-  ]
-  #cue(2)[Nenhuma combina dimensões de um _trace_ com dimensões sintéticas, nem estende um _trace_ para lá da sua duração.]
-]
-
-#slide(title: [Objetivos e Contribuições], steps: 3)[
+#slide(title: [Objetivos e Contribuições], steps: 4)[
   #block(
     width: 100%,
     inset: (left: 14pt, y: 6pt),
@@ -288,7 +214,7 @@
     text(size: 20pt)[Avaliar com *realismo* o conteúdo, os acessos e as interfaces de E/S],
   )
   #v(0.35cm)
-  #text(size: 17pt, fill: luma(80))[*Prismo*, um _benchmark_ orientado ao bloco, com uma resposta a cada lacuna:]
+  #text(size: 17pt, fill: luma(80))[*Prismo*, um _benchmark_ orientado ao bloco]
   #v(0.3cm)
   #grid(
     columns: (1fr, 1fr, 1fr),
@@ -301,6 +227,8 @@
       #trace-coverage(([cheetah], 11.5), ([homes], 1.0), ([webmail], 0.3), extended: true)
     ], [reproduzidos, combinados e estendidos], [regime estacionário], good: true)),
   )
+  #v(0.4cm)
+  #uncover(4, banner(size: 18pt)[Nenhuma das ferramentas existentes reúne as três])
 ][
   - Objetivo: tornar as ferramentas de avaliação mais realistas quanto ao conteúdo e aos padrões de acesso, suportando as interfaces de E/S emergentes.
   - O Prismo responde a cada lacuna, com a mesma numeração do slide do problema.
@@ -309,6 +237,10 @@
   #cue(3)[
     - _Traces_: cada dimensão do pedido pode vir de um _trace_ ou ser sintética, e o _trace_ pode ser prolongado para lá da sua duração.
     - Também: avaliação face ao FIO e ao Vdbench sobre NVMe, Btrfs e ZFS, e duas ferramentas auxiliares. O Astroide converte os _traces_ do FIU para o formato do Prismo. O Deltoide lê os dados escritos no disco e extrai as distribuições, para validar a geração.
+  ]
+  #cue(4)[
+    - Face às ferramentas: o FIO, o Vdbench e o DEDISbench oferecem cada um uma parte, de forma dispersa; o Prismo reúne as três. Destacar o SPDK nativo, e não por _plugin_, e a combinação de _traces_ com geração sintética, que nenhuma outra oferece.
+    - Implementação, se perguntarem: C++20; moodycamel::ConcurrentQueue, SHISHUA, Eigen, HDR histogram; compilado com Meson.
   ]
 ]
 
@@ -599,33 +531,6 @@
     - Memória constante: só guarda os coeficientes.
     - Intenção: capturar correlações. A avaliação mostra que não resulta, porque o bloco vem de um _hash_.
   ]
-]
-
-#slide(title: [Prismo Face às Ferramentas Existentes])[
-  #set text(size: 14.5pt)
-  #let P(body) = table.cell(fill: palette.yes, stroke: (x: 2.2pt + palette.prismo), body)
-  #align(center, table(
-    columns: (7.2cm, 2.6cm, 3.4cm, 4.6cm, 3.85cm, 3.85cm),
-    inset: (x: 8pt, y: 5.5pt),
-    align: horizon + left,
-    table.header(
-      [], table.cell(stroke: (x: 2.2pt + palette.prismo, top: 2.2pt + palette.prismo))[*Prismo*], [*DEDISbench*], [*DEDISbench++*], [*FIO*], [*Vdbench*],
-    ),
-    table.cell(colspan: 6, fill: luma(235))[*Conteúdo*],
-    [Distribuição de duplicados], P[Sim], partial[Absoluta], yes, partial[Taxa global], partial[Rácio global],
-    [Compressibilidade por grupo de cópias], P[Sim], no, partial[Múltiplos de 10%], partial[Taxa global], partial[Rácio global],
-    table.cell(colspan: 6, fill: luma(235))[*Interfaces de E/S*],
-    [libaio e io_uring], P[Sim], no, no, yes, no,
-    [SPDK], P[Nativo], no, no, partial[_Plugin_], no,
-    table.cell(colspan: 6, fill: luma(235))[*_Traces_*],
-    [Reprodução de acessos, operações e conteúdo], P[Sim], no, no, partial[Só acessos], no,
-    [Combinação com geração sintética], P[Sim], no, no, no, no,
-    [Extensão para lá da duração original], table.cell(fill: palette.yes, stroke: (x: 2.2pt + palette.prismo, bottom: 2.2pt + palette.prismo))[Sim], no, no, no, no,
-  ))
-][
-  - É a mesma tabela do início, agora com a coluna do Prismo: reúne numa só ferramenta o que as outras oferecem de forma parcial e dispersa.
-  - Destacar: SPDK nativo, e não por _plugin_; a combinação de _traces_ com geração sintética, que nenhuma outra oferece.
-  - Implementação, se perguntarem: C++20 (controlo da memória, sem _garbage collector_); moodycamel::ConcurrentQueue, SHISHUA, Eigen (regressão), HDR histogram, nlohmann/json, spdlog, Boost.Pool; compilado com Meson.
 ]
 
 // ===========================================================================
@@ -1303,7 +1208,9 @@
     #v(0.8cm)
     #line(length: 40%, stroke: 1.3pt + palette.rule)
     #v(0.3cm)
-    #text(size: 15pt)[#link("https://github.com/dsrhaslab/prismo")[github.com/dsrhaslab/prismo]]
+    #text(size: 18pt)[O Prismo é _open source_ (licença MIT)]
+    #v(0.1cm)
+    #text(size: 16pt, fill: palette.accent)[#link("https://github.com/dsrhaslab/prismo")[github.com/dsrhaslab/prismo]]
     #v(1.2cm)
     #grid(
       columns: 2,
