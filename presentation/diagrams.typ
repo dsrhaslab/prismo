@@ -309,7 +309,7 @@
 
     // configuração, a partir da qual os geradores e o motor são instanciados
     node("user", (1.95, 8.15), 3.2, 0.95, [Utilizador])
-    node("config", (10.2, 8.15), 8.6, 0.95, [Configuração da carga (YAML)], fill: palette.dup-fill, stroke: 1pt + palette.dup-stroke)
+    node("config", (10.2, 8.15), 8.6, 0.95, [Configuração da carga (JSON)], fill: palette.dup-fill, stroke: 1pt + palette.dup-stroke)
     line("user.east", "config.west", mark: arrow)
     tag((4.7, 8.15), small[descreve])
     line("config.south", (10.2, 7.1))

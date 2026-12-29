@@ -274,7 +274,7 @@
   text(size: size, body),
 )
 
-// Bloco de configuração YAML, com o mesmo aspeto das listagens da dissertação.
+// Bloco de configuração JSON, com o mesmo aspeto das listagens da dissertação.
 #let code(body, size: 11pt, width: auto) = block(
   fill: luma(238),
   stroke: 0.8pt + luma(150),

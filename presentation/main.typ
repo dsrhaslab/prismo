@@ -13,8 +13,8 @@
 #import "charts.typ": bars, bar-x, mark, mark-bar, mark-group, component-bars, trace-lines, cpu-stack, reference
 #import "diagrams.typ": motivation, content-gap, content-answer, support-matrix, trace-coverage, dedup-intro, architecture, distribution-bar, extension-strip, extension-mini, why-offset, why-hash, why-sequence
 
-// Data da defesa: substituir pela data definitiva.
-#let defense = datetime.today()
+// Data da defesa.
+#let defense = datetime(year: 2027, month: 1, day: 8)
 #let months = (
   "janeiro", "fevereiro", "março", "abril", "maio", "junho",
   "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
@@ -37,6 +37,17 @@
   #box(width: 0.4cm, height: 0.4cm, fill: palette.vdbench, baseline: 1pt) Vdbench
   #for e in extra.pos() [#h(1cm) #text(fill: luma(80), e)]
 ]
+
+// Legenda das três ferramentas com o aspeto da legenda do lilaq, para gráficos que a
+// partilham sem a desenhar.
+#let chart-legend = text(size: 12pt, {
+  for (i, (fill, label)) in ((palette.prismo, [Prismo]), (palette.fio, [FIO]), (palette.vdbench, [Vdbench])).enumerate() {
+    if i > 0 { h(0.5cm) }
+    box(width: 0.85cm, height: 0.34cm, fill: fill, stroke: 0.6pt + luma(40), baseline: 0.03cm)
+    h(0.42cm)
+    label
+  }
+})
 
 // Rótulo do eixo vertical partilhado por vários gráficos lado a lado, para que todos os
 // painéis tenham a mesma estrutura e os títulos fiquem centrados sobre cada gráfico.
@@ -268,7 +279,7 @@
   ))
 ][
   #cue(1)[
-    O utilizador descreve a carga num YAML: para cada dimensão do pedido escolhe um gerador, sintético ou baseado num _trace_, e escolhe a interface de E/S. A partir daí o Prismo instancia os geradores e o motor.
+    O utilizador descreve a carga num JSON: para cada dimensão do pedido escolhe um gerador, sintético ou baseado num _trace_, e escolhe a interface de E/S. A partir daí o Prismo instancia os geradores e o motor.
   ]
   #cue(2)[
     - O produtor invoca os geradores, monta o pedido e coloca-o numa fila concorrente _lock-free_ (moodycamel), em lotes de até 64.
@@ -742,9 +753,14 @@
 ]
 
 #slide(title: [Impacto da Compressibilidade], steps: 4, valign: top)[
+  // legenda numa linha própria por cima dos gráficos, com o aspeto da legenda do lilaq
+  // (slide seguinte), sem alargar o primeiro gráfico
   #grid(
     columns: (auto, auto, 1fr),
     column-gutter: 0.4cm,
+    row-gutter: 0.4cm,
+    grid.cell(colspan: 2, align(center, pad(top: 0.15cm, chart-legend))),
+    [],
     with-step(s => bars(
       "impact-compression.csv",
       only-rows: ("btrfs",),
@@ -765,8 +781,6 @@
       extra: if s >= 2 and s <= 3 { (mark(-0.44, 0.145, 0, 5.0),) } else { () },
     )),
     [
-      #tools-legend()
-      #v(0.4cm)
       #uncover("3-")[
         #set text(size: 15pt)
         *Média igual: 30%*
@@ -1107,53 +1121,72 @@
 
 #section[Conclusão]
 
-#slide(title: [Síntese dos Resultados])[
-  #let effect(value, title, detail, width) = (
-    align(right + horizon, text(size: 28pt, weight: "bold", fill: palette.prismo, value)),
-    align(horizon)[*#title* \ #text(size: 14pt, fill: luma(70), detail)],
-    align(left + horizon, box(width: width, height: 0.6cm, fill: palette.prismo)),
+#slide(title: [Conclusão], steps: 4)[
+  // fecha o ciclo do Problema e dos Objetivos: os mesmos três cartões, agora com o resultado
+  // que demonstra cada resposta
+  #let result(value, caption) = {
+    set par(leading: 0.45em)
+    text(size: 34pt, weight: "bold", fill: palette.prismo, value)
+    linebreak()
+    text(size: 13pt, fill: luma(70), caption)
+  }
+  #let strategy(name, verdict, fill) = (
+    align(right + horizon, text(size: 12.5pt, name)),
+    box(width: 100%, fill: fill, radius: 3pt, inset: (y: 4pt), align(center, text(size: 12pt, verdict))),
   )
+  // a mensagem final, no mesmo estilo do objetivo no slide dos Objetivos
+  #block(
+    width: 100%,
+    inset: (left: 14pt, y: 6pt),
+    stroke: (left: 4pt + palette.accent),
+    text(size: 19pt)[A fidelidade do conteúdo e dos acessos resulta numa *avaliação representativa*],
+  )
+  #v(0.45cm)
   #grid(
-    columns: (3.6cm, 10.4cm, 1fr),
-    column-gutter: 0.5cm,
-    row-gutter: 0.55cm,
-    ..effect([19×], [Interface de E/S], [leitura aleatória], 100%),
-    ..effect([8.6×], [Ordem dos acessos], [sequencial vs. aleatória], 45%),
-    ..effect([31%], [Distribuição do conteúdo], [ZFS, mesma média], 7%),
-    ..effect([14%], [Concentração dos acessos], [Zipf vs. uniforme], 6%),
+    columns: (1fr, 1fr, 1fr),
+    column-gutter: 0.45cm,
+    numbered(
+      [1],
+      [Conteúdo],
+      result([31%], [no ZFS, com a mesma \ compressibilidade média]),
+      [distribuições de duplicados e de compressibilidade],
+      [não basta a média],
+      good: true,
+    ),
+    uncover("2-", numbered(
+      [2],
+      [Interfaces],
+      result([19×], [entre interfaces, \ na leitura aleatória]),
+      [a mesma carga em POSIX, libaio, io_uring e SPDK],
+      [nenhuma vence sempre],
+      good: true,
+    )),
+    uncover("3-", numbered(
+      [3],
+      [_Traces_],
+      grid(
+        columns: (auto, 1fr),
+        column-gutter: 0.25cm,
+        row-gutter: 0.15cm,
+        ..strategy([Repetição], [preserva tudo], palette.yes),
+        ..strategy([Amostragem], [perde a ordem], palette.partial),
+        ..strategy([Regressão], [sem duplicados], palette.no),
+      ),
+      [reproduzidos, combinados e estendidos],
+      [reprodução fiel],
+      good: true,
+    )),
   )
-  #v(0.7cm)
-  #takeaway([Q5], [igual nas cargas genéricas, diferente onde o conteúdo e os _traces_ contam], size: 16pt)
-][
-  - Hierarquia do que mais pesa no desempenho medido, que nenhuma secção isolada estabelece:
-    - a interface de E/S: até 19× no Prismo (30× no FIO) na leitura aleatória;
-    - a ordem dos acessos: 8.6× entre sequencial e aleatória;
-    - a concentração dos acessos: 14% entre Zipf e uniforme;
-    - a distribuição do conteúdo: 31% no ZFS.
-  - Cautela: apenas o efeito do conteúdo foi medido sobre sistemas de ficheiros; os restantes sobre o dispositivo em acesso direto.
-  - O resultado mais consequente não é o ganho em si, mas a dependência da forma da distribuição.
-  - Q5 e V4: o Prismo coincide com os _benchmarks_ existentes nas cargas genéricas e afasta-se precisamente onde o conteúdo e os _traces_ intervêm. A divergência de 31% vem do conteúdo, e não da instrumentação, cuja equivalência foi demonstrada.
-]
-
-#slide(title: [Conclusão])[
-  #set text(size: 20pt)
-  #set list(spacing: 1em)
-  #align(center, box(align(left)[
-    - *Prismo*: geração separada da submissão, conteúdo por distribuições
-    - *Validado*: equivalente ao FIO e ao Vdbench, desvios ≤ 1.2%
-    - *Resultados*:
-      - mesma média, ZFS diverge *31%*
-      - interface: até *19×*
-      - _traces_ reproduzidos, estendidos e decompostos
-  ]))
-  #v(1cm)
-  #banner(size: 19pt)[Fidelidade do conteúdo e dos acessos #sym.arrow.r avaliação representativa]
+  #v(0.45cm)
+  #uncover(4, takeaway([Q5], [igual nas cargas genéricas, diferente onde o conteúdo e os _traces_ contam], size: 18pt))
 ][
   - Os _benchmarks_ mais usados descrevem o conteúdo por taxas únicas e reproduzem mal as cargas reais, por isso medem um regime diferente do de produção.
-  - O Prismo gera conteúdo com distribuições de duplicados e compressibilidade, corre a mesma carga em quatro interfaces, e reproduz, estende e decompõe _traces_.
-  - Validação: medições estáveis e equivalentes às ferramentas de referência; a combinação de geradores mais exigente sustenta 14× o débito máximo observado; distribuições reproduzidas com desvios até 1.2%.
-  - Resultados: com a mesma compressibilidade média, 31% de diferença no ZFS; até 19× entre interfaces, com a configuração face ao _hardware_ a ser determinante; _traces_ fiéis, com cada extensão a ter o seu compromisso.
-  - Mensagem final: avaliar com rigor exige cargas fiéis ao conteúdo e aos pedidos de produção, e é esse o contributo do Prismo.
+  - Mensagem: a fidelidade do conteúdo e dos acessos resulta numa avaliação representativa, e é esse o contributo do Prismo.
+  #cue(1)[Conteúdo: com a mesma compressibilidade média, o débito no ZFS diverge 31% entre o Prismo e o FIO, o dobro da dispersão. Vem do conteúdo, e não da instrumentação.]
+  #cue(2)[Interfaces: até 19× na leitura aleatória, e nenhuma vence sempre (o libaio escala, o io_uring estagna, o SPDK cai com a concorrência).]
+  #cue(3)[_Traces_: reprodução fiel; a repetição preserva tudo mas é periódica, a amostragem perde a ordem, a regressão perde os duplicados.]
+  #cue(4)[Q5: o Prismo coincide com o FIO e o Vdbench nas cargas genéricas (14× de margem no débito, distribuições com desvios até 1.2%) e afasta-se onde o conteúdo e os _traces_ intervêm.]
+  - Se perguntarem pela hierarquia: interface (19×) > ordem dos acessos (8.6×) > distribuição do conteúdo (31%) > concentração (14%); só o conteúdo foi medido sobre sistemas de ficheiros.
 ]
 
 #slide(title: [Trabalho Futuro])[
