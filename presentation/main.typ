@@ -1153,6 +1153,33 @@
 
 #section[Anexos]
 
+#slide(title: [Prismo Face às Ferramentas Existentes])[
+  #set text(size: 14.5pt)
+  #let P(body) = table.cell(fill: palette.yes, stroke: (x: 2.2pt + palette.prismo), body)
+  #align(center, table(
+    columns: (7.2cm, 2.6cm, 3.4cm, 4.6cm, 3.85cm, 3.85cm),
+    inset: (x: 8pt, y: 5.5pt),
+    align: horizon + left,
+    table.header(
+      [], table.cell(stroke: (x: 2.2pt + palette.prismo, top: 2.2pt + palette.prismo))[*Prismo*], [*DEDISbench*], [*DEDISbench++*], [*FIO*], [*Vdbench*],
+    ),
+    table.cell(colspan: 6, fill: luma(235))[*Conteúdo*],
+    [Distribuição de duplicados], P[Sim], partial[Absoluta], yes, partial[Taxa global], partial[Rácio global],
+    [Compressibilidade por grupo de cópias], P[Sim], no, partial[Múltiplos de 10%], partial[Taxa global], partial[Rácio global],
+    table.cell(colspan: 6, fill: luma(235))[*Interfaces de E/S*],
+    [libaio e io_uring], P[Sim], no, no, yes, no,
+    [SPDK], P[Nativo], no, no, partial[_Plugin_], no,
+    table.cell(colspan: 6, fill: luma(235))[*_Traces_*],
+    [Reprodução de acessos, operações e conteúdo], P[Sim], no, no, partial[Só acessos], no,
+    [Combinação com geração sintética], P[Sim], no, no, no, no,
+    [Extensão para lá da duração original], table.cell(fill: palette.yes, stroke: (x: 2.2pt + palette.prismo, bottom: 2.2pt + palette.prismo))[Sim], no, no, no, no,
+  ))
+][
+  - Comparação com as ferramentas existentes: o Prismo reúne numa só ferramenta o que as outras oferecem de forma parcial e dispersa.
+  - Destacar: SPDK nativo, e não por _plugin_; a combinação de _traces_ com geração sintética, que nenhuma outra oferece.
+  - Implementação, se perguntarem: C++20 (controlo da memória, sem _garbage collector_); moodycamel::ConcurrentQueue, SHISHUA, Eigen (regressão), HDR histogram, nlohmann/json, spdlog, Boost.Pool; compilado com Meson.
+]
+
 #slide(title: [Cargas da Campanha Experimental])[
   #set text(size: 14pt)
   #align(center, table(
