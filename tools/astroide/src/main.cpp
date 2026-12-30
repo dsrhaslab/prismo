@@ -37,7 +37,7 @@ bool parse_line(const std::string& line, Trace::Record& record) {
 
 
 int main(int argc, char** argv) {
-    argparse::ArgumentParser program("Astroide");
+    argparse::ArgumentParser program("Astroide", PRISMO_VERSION);
 
     program.add_description("Parse .blkparse files into prismo binary trace format.");
 

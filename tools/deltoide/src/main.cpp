@@ -39,7 +39,7 @@ void analyse_file(
 }
 
 int main(int argc, char** argv) {
-    argparse::ArgumentParser program("deltoid");
+    argparse::ArgumentParser program("deltoid", PRISMO_VERSION);
 
     program.add_description("Generate distributions from a dataset.");
 

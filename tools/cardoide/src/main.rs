@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use campaign::Campaign;
 
 #[derive(Parser, Debug)]
-#[command(name = "cardoide", about = "Campaign runner for prismo workloads")]
+#[command(name = "cardoide", version, about = "Campaign runner for prismo workloads")]
 struct Cli {
     /// Path to the Prismo binary
     #[arg(short, long, default_value = "../../builddir/prismo")]

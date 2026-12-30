@@ -2,7 +2,7 @@
 #include <prismo/worker/job_manager.hpp>
 
 int main(int argc, char** argv) {
-    argparse::ArgumentParser program("prismo");
+    argparse::ArgumentParser program("prismo", PRISMO_VERSION);
 
     program.add_description("Prismo I/O benchmarking tool.");
 

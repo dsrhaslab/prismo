@@ -10,6 +10,11 @@ project(
 	],
 )
 
+add_project_arguments(
+	'-DPRISMO_VERSION="@0@"'.format(meson.project_version()),
+	language: 'cpp',
+)
+
 vcpkg_include = meson.get_external_property('vcpkg_include')
 dpdk_build_lib = meson.get_external_property('dpdk_build_lib')
 spdk_build_lib = meson.get_external_property('spdk_build_lib')
