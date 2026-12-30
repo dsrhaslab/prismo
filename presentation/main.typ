@@ -11,7 +11,7 @@
 
 #import "theme.typ": *
 #import "charts.typ": bars, bar-x, mark, mark-bar, mark-group, component-bars, trace-lines, cpu-stack, reference
-#import "diagrams.typ": motivation, content-gap, content-answer, support-matrix, trace-coverage, dedup-intro, architecture, distribution-bar, extension-strip, extension-mini, why-offset, why-hash, why-sequence
+#import "diagrams.typ": motivation, content-gap, content-answer, support-matrix, trace-coverage, dedup-intro, architecture, distribution-bar, shade, extension-strip, extension-mini, why-offset, why-hash, why-sequence
 
 // Data da defesa.
 #let defense = datetime(year: 2027, month: 1, day: 8)
@@ -261,167 +261,89 @@
 
 #section[Prismo]
 
-#slide(title: [Arquitetura], steps: 5)[
-  #align(center, with-step(architecture))
-  #v(0.4cm)
-  #set text(size: 17pt)
-  #align(center, block(
-    inset: (x: 14pt, y: 9pt),
-    fill: palette.soft,
-    radius: 6pt,
-    {
-      only(1)[Carga descrita num ficheiro: um gerador por dimensão e a interface de E/S]
-      only(2)[*Produtor:* constrói o pedido e coloca-o numa fila _lock-free_]
-      only(3)[*Consumidor:* submete à interface, sem saber como o pedido foi gerado]
-      only(4)[Estruturas reutilizadas: sem alocações no caminho crítico]
-      only(5)[*Relatório:* débito · IOPS · latência p50…p99.99 · séries por segundo]
-    },
-  ))
-][
-  #cue(1)[
-    O utilizador descreve a carga num JSON: para cada dimensão do pedido escolhe um gerador, sintético ou baseado num _trace_, e escolhe a interface de E/S. A partir daí o Prismo instancia os geradores e o motor.
-  ]
-  #cue(2)[
-    - O produtor invoca os geradores, monta o pedido e coloca-o numa fila concorrente _lock-free_ (moodycamel), em lotes de até 64.
-    - As filas têm capacidade limitada: se o consumidor não acompanha, o produtor bloqueia e a memória não cresce sem limite.
-  ]
-  #cue(3)[
-    - O consumidor retira os pedidos e submete-os à interface. Não sabe como foram gerados, por isso a mesma carga corre sobre qualquer interface.
-    - A geração decorre noutra _thread_, sobreposta à E/S, e não limita a submissão.
-    - Cada motor assenta diretamente na biblioteca da interface (libaio, liburing, SPDK), sem camadas intermédias. Nas assíncronas, no fim do _job_ o motor aguarda os pedidos pendentes antes de fechar.
-  ]
-  #cue(4)[
-    - Concluído o pedido, a estrutura volta ao produtor por um segundo canal e é reutilizada. Há um _pool_ de 1024 pacotes pré-alocados, sem alocações no caminho crítico.
-    - Cada _job_ é um par produtor-consumidor, com o espaço de endereçamento particionado entre _jobs_.
-    - Também: terminação por iterações ou por tempo (o relógio é consultado a cada 4096 iterações) e rampa de aquecimento.
-  ]
-  #cue(5)[
-    - No fim, o relatório: débito, IOPS e percentis de latência (p50 a p99.99, por histograma HDR), por _job_ e para a execução completa, e séries por segundo.
-    - Opcionalmente, o registo de cada pedido, em três níveis de detalhe (base, standard, full). Pode ser escrito noutro dispositivo, para não competir com a carga medida.
-  ]
-]
-
-#slide(title: [Geração dos Pedidos])[
-  #let dims = (
-    (palette.dup-fill, [_offset_], [Acessos], [onde ler ou escrever], ([Sequencial], [Aleatório], [Zipfian])),
-    (rgb("#fbe3c4"), [operação], [Operações], [o que fazer], ([Constante], [Percentagem], [Sequência])),
-    (palette.unique-fill, [bloco de dados], [Conteúdo], [com que dados (escritas)], ([Constante], [Aleatório], [Duplicados e compressão])),
-  )
-  #let chip(body, fill: white, dashed: false) = box(
-    width: 100%,
+#slide(title: [Arquitetura], steps: 7)[
+  // passos 2 e 3: os geradores (antigo slide da geração dos pedidos) e o de conteúdo (antigo
+  // slide do conteúdo por distribuições); a partir do 4, o percurso do pedido
+  #align(center, with-step(s => architecture(
+    (1, 1, 1, 2, 3, 4, 5).at(s - 1),
+    focus: if s == 2 { "gen" } else if s == 3 { "cnt" } else { none },
+  )))
+  #v(0.3cm)
+  #let caption(body) = block(inset: (x: 14pt, y: 9pt), fill: palette.soft, radius: 6pt, body)
+  #let pill(body, fill: white) = box(
     fill: fill,
-    radius: 5pt,
-    inset: (y: 7pt),
-    stroke: if dashed { 1pt + luma(150) } else { 0.8pt + luma(120) },
-    align(center, text(size: 17pt, body)),
-  )
-  #align(center, text(size: 15pt, fill: luma(70))[Um pedido de E/S tem três dimensões, cada uma com o seu gerador])
-  #v(0.25cm)
-  #grid(
-    columns: (1fr, 1fr, 1fr),
-    column-gutter: 0.6cm,
-    row-gutter: 0.2cm,
-    align: center,
-    // o pedido, dividido nas três dimensões
-    ..dims.map(((fill, field, _, _, _)) => box(
-      width: 100%,
-      fill: fill,
-      stroke: 0.8pt + luma(110),
-      radius: 5pt,
-      inset: (y: 9pt),
-      text(size: 17pt, weight: "bold", field),
-    )),
-    ..dims.map(_ => text(size: 22pt, fill: luma(100), sym.arrow.b)),
-    ..dims.map(((fill, field, title, question, variants)) => [
-      #text(size: 20pt, weight: "bold", title) \
-      #text(size: 14pt, fill: luma(80), question)
-      #v(0.2cm)
-      #stack(
-        spacing: 0.22cm,
-        ..variants.map(v => chip(v)),
-        chip(text(style: "italic")[Trace], fill: fill),
-      )
-    ]),
-  )
-  #v(0.15cm)
-  #align(center, text(size: 14pt, fill: luma(70))[
-    #show raw: set text(size: 13.5pt)
-    Operações: barreiras opcionais, por exemplo um `fsync` a cada _N_ escritas
-  ])
-  #v(0.45cm)
-  #banner(size: 18pt)[Dimensões reais e sintéticas combinam-se livremente]
-][
-  - Cada pedido tem três dimensões independentes: onde (_offset_), o quê (operação) e com que conteúdo. Cada uma tem o seu gerador.
-  - Acessos: sequencial (beneficia a localidade espacial), aleatório (nenhuma localidade), Zipfian (localidade temporal, com assimetria configurável).
-  - Operações:
-    - constante, percentagem (ex. 70/30) ou sequência (ex. `write`, `fsync`);
-    - a operação `NOP` mede o débito máximo do próprio _benchmark_;
-    - barreiras: injetam, por exemplo, um `fsync` a cada 1024 escritas.
-  - Conteúdo: só é gerado nas escritas. O constante e o aleatório servem cenários extremos, e o de duplicados e compressão é o gerador principal.
-  - O produtor só conhece a interface abstrata de cada gerador, por isso dimensões reais e sintéticas combinam-se sem tratamento especial.
-]
-
-#slide(title: [Conteúdo Descrito por Distribuições])[
-  #set text(size: 16pt)
-  #let groups = ((50, 1, rgb("#e3f0e2")), (30, 2, rgb("#c4e0c1")), (20, 3, rgb("#a3cd9f")))
-  #let reps(r) = if r == 1 [1 repetição] else [#r repetições]
-  #let chip(p, r, fill) = box(
-    width: 100%,
-    fill: fill,
-    stroke: 0.8pt + palette.unique-stroke,
+    stroke: 0.7pt + luma(150),
     radius: 4pt,
-    inset: (x: 10pt, y: 6pt),
-    [*#p%* \ #text(size: 13pt, reps(r))],
+    inset: (x: 8pt, y: 3pt),
+    body,
   )
-  #grid(
-    columns: (3.6cm, 1fr),
-    column-gutter: 0.6cm,
-    align: (left + horizon, left + horizon),
-    [*Blocos* \ #text(size: 13pt)[por grupo]],
-    box(width: 100%, height: 1.15cm, stroke: 0.8pt + palette.unique-stroke, radius: 4pt, clip: true, grid(
-      columns: groups.map(((p, r, c)) => p * 1fr),
-      rows: 1.15cm,
-      ..groups.map(((p, r, c)) => grid.cell(
-        fill: c,
-        stroke: (right: 0.8pt + palette.unique-stroke),
-        align(center + horizon, text(size: 13pt)[*#p%* \ #reps(r)]),
-      )),
-    )),
+  #let dimension(fill, title, options) = (
+    box(width: 3.3cm, fill: fill, stroke: 0.8pt + luma(110), radius: 4pt, inset: (y: 4pt), align(center, text(weight: "bold", title))),
+    stack(dir: ltr, spacing: 0.18cm, ..options.map(o => pill(o)), pill(fill: fill, emph[trace])),
   )
-  #v(0.5cm)
-  #text(size: 15pt, fill: luma(70))[Compressibilidade dentro de cada grupo]
-  #v(0.15cm)
-  #grid(
-    columns: (3.6cm, 1fr),
-    column-gutter: 0.6cm,
-    row-gutter: 0.35cm,
-    align: (left + horizon, left + horizon),
-    chip(50, 1, groups.at(0).at(2)), distribution-bar(((40, 10), (60, 50))),
-    chip(30, 2, groups.at(1).at(2)), distribution-bar(((20, 20), (80, 10))),
-    chip(20, 3, groups.at(2).at(2)), distribution-bar(((40, 30), (60, 0))),
+  // um grupo de cópias numa só peça: o cabeçalho com a percentagem e, por baixo, a barra da
+  // compressibilidade, cada segmento com a percentagem dos blocos e a redução
+  #let split-bar(split) = grid(
+    columns: split.map(((p, r)) => p * 1fr),
+    rows: 0.95cm,
+    stroke: (x, y) => if x > 0 { (left: 0.6pt + luma(150)) },
+    ..split.map(((p, r)) => grid.cell(fill: shade(r), align(center + horizon, text(size: 11pt, fill: if r >= 40 { white } else { black }, {
+      set par(leading: 0.25em)
+      [*#p%* \ #if r == 0 [0%] else [−#r%]]
+    })))),
   )
-  #v(0.1cm)
-  #align(right, text(size: 12pt, fill: luma(80))[em cada segmento: % dos blocos do grupo · redução])
-  #v(0.4cm)
-  #grid(
-    columns: (1fr, 1fr),
-    column-gutter: 0.5cm,
-    callout(width: 100%, size: 15pt)[*Percentagens relativas* · duração ilimitada],
-    callout(width: 100%, size: 15pt)[*Qualquer redução* · não só múltiplos de 10%],
+  #let group(share, copies, fill, split) = box(
+    width: 100%,
+    radius: 4pt,
+    clip: true,
+    stroke: 0.8pt + palette.unique-stroke,
+    stack(
+      box(width: 100%, fill: fill, inset: (y: 4pt), align(center)[*#share%* · #copies]),
+      line(length: 100%, stroke: 0.8pt + palette.unique-stroke),
+      split-bar(split),
+    ),
   )
+  // altura fixa, para que o diagrama não mude de posição entre passos
+  #block(width: 100%, height: 3cm, align(center + horizon, {
+    set text(size: 17pt)
+    only(1, caption[Carga descrita num ficheiro: um gerador por dimensão e a interface de E/S])
+    only(2, caption({
+      set text(size: 14pt)
+      grid(
+        columns: 2,
+        column-gutter: 0.35cm,
+        row-gutter: 0.2cm,
+        align: (center + horizon, left + horizon),
+        ..dimension(palette.dup-fill, [Acessos], ([sequencial], [aleatório], [Zipfian])),
+        ..dimension(rgb("#fbe3c4"), [Operações], ([constante], [percentagem], [sequência])),
+        ..dimension(palette.unique-fill, [Conteúdo], ([constante], [aleatório], [duplicados e compressão])),
+      )
+    }))
+    only(3, caption(block(width: 23cm, {
+      set text(size: 13pt)
+      align(center, text(size: 14.5pt)[Grupos de cópias, cada um com a sua compressibilidade #text(fill: luma(80))[(% dos blocos · redução)]])
+      v(0.15cm)
+      grid(
+        columns: (50fr, 30fr, 20fr),
+        column-gutter: 0.4cm,
+        group(50, [1 repetição], rgb("#e3f0e2"), ((40, 10), (60, 50))),
+        group(30, [2 repetições], rgb("#c4e0c1"), ((20, 20), (80, 10))),
+        group(20, [3 repetições], rgb("#a3cd9f"), ((40, 30), (60, 0))),
+      )
+    })))
+    only(4, caption[*Produtor:* constrói o pedido e coloca-o numa fila _lock-free_])
+    only(5, caption[*Consumidor:* submete à interface, sem saber como o pedido foi gerado])
+    only(6, caption[Estruturas reutilizadas: sem alocações no caminho crítico])
+    only(7, caption[*Relatório:* débito · IOPS · latência p50…p99.99 · séries por segundo])
+  }))
 ][
-  - A distribuição tem dois níveis. Primeiro, os blocos repartem-se por grupos de repetições: 50% no grupo de 1 repetição, 30% no de 2, 20% no de 3.
-  - Depois, cada grupo tem a sua compressibilidade: no grupo de 1 repetição, 40% dos blocos reduzem 10% e 60% reduzem 50%. O mesmo para os outros grupos.
-  - O utilizador descreve isto num ficheiro de configuração, com uma lista de grupos e, em cada um, uma lista de pares percentagem e redução.
-  - Cada grupo de repetições tem a sua própria repartição de compressibilidade, o que aproxima o conteúdo da heterogeneidade real.
-  - "Percentagens relativas": ao contrário do DEDISbench (valores absolutos), a carga pode durar o tempo que for preciso.
-  - "Qualquer redução": ao contrário do DEDISbench++, não está limitada a múltiplos de 10% nem precisa de conhecer o total de blocos.
-  - Se perguntarem: `refill_buffers` controla a compressibilidade entre blocos (_buffer_ base partilhado ou não).
-  - Se perguntarem como se gera o conteúdo:
-    - cada grupo mantém uma janela limitada de blocos com as cópias em falta;
-    - em cada escrita sorteia-se o grupo; com a janela cheia, escolhe-se ao acaso um bloco da janela e escreve-se uma cópia, senão entra um bloco novo;
-    - depois sorteia-se a redução do grupo: para reduzir X%, fixa-se X% do bloco com um padrão e o resto é aleatório;
-    - os números aleatórios são gerados em lote (SHISHUA): 4.8 milhões de blocos por segundo, um custo negligenciável face à E/S.
+  #cue(1)[A carga descreve-se num JSON: um gerador por dimensão do pedido, sintético ou de um _trace_, e a interface de E/S.]
+  #cue(2)[Três dimensões independentes: acessos (Zipfian com assimetria configurável), operações (com barreiras, ex. um `fsync` a cada 1024 escritas) e conteúdo, só nas escritas. Com a variante `trace`, reais e sintéticas combinam-se livremente.]
+  #cue(3)[O gerador principal: blocos repartidos por grupos de cópias, cada um com a sua compressibilidade. Percentagens relativas, logo duração ilimitada (o DEDISbench usa valores absolutos); qualquer redução, e não só múltiplos de 10% (DEDISbench++).]
+  #cue(4)[O produtor passa os pedidos por uma fila _lock-free_ limitada (moodycamel), em lotes até 64.]
+  #cue(5)[O consumidor submete-os sem saber como foram gerados: a mesma carga corre em qualquer interface, sobre a biblioteca de cada uma (libaio, liburing, SPDK).]
+  #cue(6)[As estruturas voltam ao produtor por um segundo canal (_pool_ de 1024): sem alocações no caminho crítico.]
+  #cue(7)[Relatório: débito, IOPS, percentis de latência (HDR) e séries por segundo; opcionalmente, o registo de cada pedido.]
 ]
 
 #slide(title: [Cargas Baseadas em _Traces_])[
@@ -976,48 +898,8 @@
     - Preserva a quantidade de duplicados e destrói a sua concentração no tempo.
   ]
   #cue(4)[
-    - A regressão anula os duplicados. O porquê está no slide seguinte.
+    - A regressão anula os duplicados: o bloco é o _hash_ do conteúdo, sem relação linear com o _offset_, e o modelo prevê blocos sempre novos (detalhe nos anexos).
     - Um sistema avaliado assim paga o custo da tabela de deduplicação sem nunca eliminar nada: é o seu pior caso.
-  ]
-]
-
-#slide(title: [Porque Falha a Extensão por Regressão], steps: 4)[
-  #let stage(n, title, visual, formula, caption) = card([#text(fill: palette.accent)[#n] #h(0.2em) #title], height: 8.3cm)[
-    #v(0.1cm)
-    #align(center, visual)
-    #v(0.25cm)
-    #align(center, text(size: 16pt, formula))
-    #v(0.2cm)
-    #text(size: 15pt, fill: luma(60), caption)
-  ]
-  #let next = align(horizon, text(size: 26pt, fill: luma(120), sym.arrow.r))
-  #grid(
-    columns: (1fr, auto, 1fr, auto, 1fr),
-    column-gutter: 0.2cm,
-    stage([1], [_Offset_ extrapolado], why-offset(), $x_(n+k) = x_n + k Delta$, [desce sempre: um varrimento sequencial]),
-    uncover("2-", next),
-    uncover("2-", stage([2], [Bloco previsto], why-hash(), $z = b_0 + b_1 x + b_2 y$, [o bloco vem de um _hash_, sem relação linear com o _offset_])),
-    uncover("3-", next),
-    uncover("3-", stage([3], [Sequência monótona], why-sequence(), $z approx b'_0 + b_1 x$, [com $x$ monótono, nenhum identificador se repete: 0% de duplicados])),
-  )
-  #v(0.5cm)
-  #uncover(4, takeaway([Pior caso], [o sistema paga a tabela de deduplicação sem nunca eliminar uma escrita], size: 17pt))
-][
-  - Explica a curva vermelha do slide anterior: os duplicados caem para zero logo após o fim do ficheiro.
-  #cue(1)[
-    - O _offset_ $x$ é a única dimensão prolongada sem o modelo: extrapola-se do último valor com o passo médio $Delta$.
-    - No homes $Delta$ é negativo (parte dos 357 GiB e recua 775.8 KiB por pedido): um varrimento sequencial inverso.
-  ]
-  #cue(2)[
-    - O bloco $z$ e a operação $y$ vêm de dois modelos lineares, ajustados por mínimos quadrados.
-    - Mas o bloco é o _hash_ do conteúdo: uma nuvem sem relação linear com o _offset_, e o ajuste colapsa numa proporcionalidade a $x$.
-    - A operação prevista fica entre 0.95 e 1.20 e arredonda sempre para escrita, logo $y$ é constante.
-  ]
-  #cue(3)[Com $x$ monótono e $y$ constante, $z$ é monótono: no _trace_ os blocos repetem-se (17, 4), na regressão nunca. Daí 0% de duplicados.]
-  #cue(4)[
-    - O sistema mantém a tabela de deduplicação sem nunca eliminar nada: é medido no pior caso.
-    - A estratégia mais sofisticada acaba por ser a menos fiel.
-    - Se perguntarem como corrigir: trabalho futuro, por exemplo modelar a distância entre reutilizações de um bloco em vez do identificador.
   ]
 ]
 
@@ -1347,4 +1229,34 @@
   - Durante a reprodução: quase metade dos pontos perto dos 328 GiB e os restantes espalhados entre 1 GiB e 431 GiB, uma alternância entre concentração e dispersão que as distribuições convencionais dificilmente produzem.
   - A repetição e a amostragem desenham nuvens parecidas, mas só a repetição mantém a ordem. A amostragem sorteia de novo os endereços, separando blocos que o servidor acedia em instantes próximos, precisamente o que as _caches_ exploram.
   - A regressão desenha uma reta: parte dos 357 GiB e recua 775.8 KiB por pedido (passo médio negativo), um varrimento sequencial inverso.
+]
+
+#slide(title: [Porque Falha a Extensão por Regressão])[
+  #let stage(n, title, visual, formula, caption) = card([#text(fill: palette.accent)[#n] #h(0.2em) #title], height: 8.3cm)[
+    #v(0.1cm)
+    #align(center, visual)
+    #v(0.25cm)
+    #align(center, text(size: 16pt, formula))
+    #v(0.2cm)
+    #text(size: 15pt, fill: luma(60), caption)
+  ]
+  #let next = align(horizon, text(size: 26pt, fill: luma(120), sym.arrow.r))
+  #grid(
+    columns: (1fr, auto, 1fr, auto, 1fr),
+    column-gutter: 0.2cm,
+    stage([1], [_Offset_ extrapolado], why-offset(), $x_(n+k) = x_n + k Delta$, [desce sempre: um varrimento sequencial]),
+    next,
+    stage([2], [Bloco previsto], why-hash(), $z = b_0 + b_1 x + b_2 y$, [o bloco vem de um _hash_, sem relação linear com o _offset_]),
+    next,
+    stage([3], [Sequência monótona], why-sequence(), $z approx b'_0 + b_1 x$, [com $x$ monótono, nenhum identificador se repete: 0% de duplicados]),
+  )
+  #v(0.5cm)
+  #takeaway([Pior caso], [o sistema paga a tabela de deduplicação sem nunca eliminar uma escrita], size: 17pt)
+][
+  - Explica a curva vermelha da regressão em «Reprodução e Extensão de _Traces_»: os duplicados caem para zero logo após o fim do ficheiro.
+  - 1, _offset_: a única dimensão prolongada sem o modelo, extrapolada do último valor com o passo médio $Delta$. No homes $Delta$ é negativo (parte dos 357 GiB e recua 775.8 KiB por pedido): um varrimento sequencial inverso.
+  - 2, bloco: o bloco $z$ e a operação $y$ vêm de modelos lineares (mínimos quadrados). Mas o bloco é o _hash_ do conteúdo, sem relação linear com o _offset_, e o ajuste colapsa numa proporcionalidade a $x$. A operação prevista (0.95 a 1.20) arredonda sempre para escrita.
+  - 3, sequência: com $x$ monótono e $y$ constante, $z$ é monótono; no _trace_ os blocos repetem-se (17, 4), na regressão nunca. Daí 0% de duplicados.
+  - Pior caso: o sistema mantém a tabela de deduplicação sem eliminar nada. A estratégia mais sofisticada acaba por ser a menos fiel.
+  - Como corrigir (trabalho futuro): modelar a distância entre reutilizações de um bloco, em vez do identificador.
 ]

@@ -299,7 +299,8 @@
 // Arquitetura do Prismo
 // ---------------------------------------------------------------------------
 
-#let architecture(s) = {
+// `focus` destaca a vermelho os geradores em discussão: "gen" os três, "cnt" só o de conteúdo.
+#let architecture(s, focus: none) = {
   set text(size: 13pt)
   set par(leading: 0.4em)
   cetz.canvas(length: 0.95cm, {
@@ -325,6 +326,10 @@
     // geradores, um por dimensão do pedido
     for (name, title, y) in (("acc", [Acessos], 4.55), ("ops", [Operações], 2.7), ("cnt", [Conteúdo], 0.85)) {
       node(name, (1.95, y), 3.7, 1.5, [*#title* \ #small[sintético ou _trace_]])
+    }
+    if focus != none {
+      let top = if focus == "cnt" { 1.75 } else { 5.45 }
+      rect((-0.05, -0.05), (3.95, top), radius: 0.15, stroke: 2pt + palette.mark)
     }
 
     if s >= 2 {
